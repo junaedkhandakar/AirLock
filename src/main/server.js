@@ -32,7 +32,8 @@ const MIME_TYPES = {
 function staticAssetMiddleware(req, res, next) {
   let target = req.path;
   if (target === '' || target === '/') target = '/index.html';
-  if (target === '/pc' || target === '/pc/') target = '/pc/index.html';
+  if (target === '/pc') return res.redirect(301, '/pc/');
+  if (target === '/pc/') target = '/pc/index.html';
 
   if (bundledAssets && bundledAssets[target]) {
     const item = bundledAssets[target];

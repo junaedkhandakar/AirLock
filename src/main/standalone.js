@@ -19,7 +19,18 @@ async function run() {
   try {
     await server.start(config.port);
   } catch (err) {
-    process.exit(1);
+    // Most common case: another AirLock instance is already running.
+    // Just show that instance's dashboard instead of dying silently.
+    if (err && err.code === 'EADDRINUSE') {
+      await openDashboard(config.port);
+      process.exit(0);
+    }
+    const { execFile } = require('child_process');
+    const detail = err && err.message ? String(err.message).replace(/'/g, "''") : 'port ' + config.port + ' unavailable';
+    execFile('powershell', ['-NoProfile', '-Command',
+      `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('AirLock failed to start: ${detail} - close other AirLock instances and try again.', 'AirLock', 'OK', 'Error') | Out-Null`],
+      { windowsHide: true }, () => process.exit(1));
+    return;
   }
 
   const idle = startIdleMonitor();
