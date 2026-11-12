@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+
+# OS and Temp Files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.env
+.env.local
