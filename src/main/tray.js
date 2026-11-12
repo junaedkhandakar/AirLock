@@ -7,6 +7,9 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 $base = 'http://127.0.0.1:5050'
+$exePath = '__EXEPATH__'
+$exeDir = '__EXEDIR__'
+$iconPath = '__ICONPATH__'
 
 function Get-AirLockIcon([string]$hex) {
   $bmp = New-Object System.Drawing.Bitmap(32, 32)
@@ -24,19 +27,55 @@ function Get-AirLockIcon([string]$hex) {
   return $icon
 }
 
+function Open-AppWindow {
+  try {
+    Start-Process 'msedge' -ArgumentList ('--app=' + $base + '/pc/ --window-size=920,680')
+    return
+  } catch {}
+  try {
+    Start-Process 'chrome' -ArgumentList ('--app=' + $base + '/pc/ --window-size=920,680')
+    return
+  } catch {}
+  Start-Process ($base + '/pc/')
+}
+
+function Toggle-DesktopShortcut {
+  try {
+    $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AirLock.lnk'
+    if (Test-Path $desk) {
+      Remove-Item $desk -Force
+      $tray.ShowBalloonTip('AirLock', 'Desktop shortcut removed.', 'Info')
+      return
+    }
+    $ws = New-Object -ComObject WScript.Shell
+    $lnk = $ws.CreateShortcut($desk)
+    $lnk.TargetPath = $exePath
+    $lnk.WorkingDirectory = $exeDir
+    $lnk.IconLocation = $iconPath
+    $lnk.Description = 'AirLock - walk-away lock for Windows'
+    $lnk.Save()
+    $tray.ShowBalloonTip('AirLock', 'Desktop shortcut created.', 'Info')
+  } catch {}
+}
+
 $iconOk = Get-AirLockIcon '#00FF66'
 $iconWarn = Get-AirLockIcon '#FFAA00'
 $iconOff = Get-AirLockIcon '#FF3344'
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
-$itemOpen = $menu.Items.Add('Open Dashboard')
-$itemOpen.Add_Click({ Start-Process ($base + '/pc') }) | Out-Null
+$itemOpen = $menu.Items.Add('Open AirLock')
+$itemOpen.Add_Click({ Open-AppWindow }) | Out-Null
 
 $itemLock = $menu.Items.Add('Lock Workstation Now')
 $itemLock.Add_Click({
   try { Invoke-RestMethod -Method Post -Uri ($base + '/api/lock') -ContentType 'application/json' -Body '{"source":"tray"}' | Out-Null } catch {}
 }) | Out-Null
+
+if ($exePath -ne '') {
+  $itemDesk = $menu.Items.Add('Toggle Desktop Shortcut')
+  $itemDesk.Add_Click({ Toggle-DesktopShortcut }) | Out-Null
+}
 
 $menu.Items.Add('-') | Out-Null
 
@@ -100,13 +139,31 @@ function dataDir() {
   return path.join(process.env.APPDATA || process.env.USERPROFILE || '.', 'AirLock');
 }
 
-function startTray(port) {
+function bake(template, replacements) {
+  let out = template;
+  for (const [token, value] of Object.entries(replacements)) {
+    out = out.split(token).join(String(value));
+  }
+  return out;
+}
+
+function startTray(port, exePath = null) {
   const dir = dataDir();
   const scriptPath = path.join(dir, 'tray.ps1');
 
   try {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(scriptPath, TRAY_SCRIPT.replace(/5050/g, String(port)), 'utf8');
+
+    const iconPath = exePath ? path.join(path.dirname(exePath), 'airlock.ico') : '';
+
+    const script = bake(TRAY_SCRIPT, {
+      '5050': String(port),
+      '__EXEPATH__': (exePath || '').replace(/'/g, "''"),
+      '__EXEDIR__': (exePath ? path.dirname(exePath) : '').replace(/'/g, "''"),
+      '__ICONPATH__': iconPath.replace(/'/g, "''")
+    });
+
+    fs.writeFileSync(scriptPath, script, 'utf8');
   } catch (err) {
     console.error('[airlock] tray write failed:', err.message);
     return null;
