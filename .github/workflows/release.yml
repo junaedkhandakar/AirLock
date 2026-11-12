@@ -1,0 +1,50 @@
+name: Build AirLock
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'website/AirLock.exe'
+      - '**.md'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Bundle static assets
+        run: npm run bundle
+
+      - name: Compile standalone binary
+        run: npx pkg@5.8.1 src/main/standalone.js --target node18-win-x64 --output dist/AirLock.exe
+
+      - name: Stage binary for Vercel
+        shell: pwsh
+        run: |
+          Copy-Item dist\AirLock.exe website\AirLock.exe -Force
+          $size = [math]::Round((Get-Item website\AirLock.exe).Length / 1MB, 2)
+          Write-Host "AirLock.exe built: $size MB"
+
+      - name: Publish updated binary
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/AirLock.exe
+          git diff --cached --quiet || git commit -m "build: rebuild AirLock.exe [skip ci]"
+          git push
