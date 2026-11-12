@@ -5,13 +5,13 @@ const express = require('express');
 const { WebSocketServer, WebSocket } = require('ws');
 const QRCode = require('qrcode');
 const { lockWindows, playWarningSound, getLockHistory } = require('./lock');
-const { getPrimaryIp, getLocalIpAddresses, getHostname } = require('./network');
+const { getPrimaryIp, getHostname } = require('./network');
 const { saveConfig } = require('./config');
 
 let bundledAssets = null;
 try {
   bundledAssets = require('./bundled-assets');
-} catch (e) {}
+} catch (_) {}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -24,26 +24,20 @@ const MIME_TYPES = {
 
 function staticAssetMiddleware(req, res, next) {
   let target = req.path;
-  if (target === '/' || target === '') target = '/index.html';
+  if (target === '' || target === '/') target = '/index.html';
   if (target === '/pc' || target === '/pc/') target = '/pc/index.html';
 
-  // 1. Try bundled in-memory assets (always 100% reliable in .exe)
   if (bundledAssets && bundledAssets[target]) {
     const item = bundledAssets[target];
     res.setHeader('Content-Type', item.contentType);
     return res.send(Buffer.from(item.base64, 'base64'));
   }
 
-  // 2. Fallback to filesystem
   const publicDir = path.resolve(__dirname, '..', 'public');
   const rendererDir = path.resolve(__dirname, '..', 'renderer');
-  let diskFile = null;
-
-  if (target.startsWith('/pc/')) {
-    diskFile = path.join(rendererDir, target.substring(3));
-  } else {
-    diskFile = path.join(publicDir, target);
-  }
+  const diskFile = target.startsWith('/pc/')
+    ? path.join(rendererDir, target.substring(3))
+    : path.join(publicDir, target);
 
   try {
     if (diskFile && fs.existsSync(diskFile) && fs.statSync(diskFile).isFile()) {
@@ -51,7 +45,7 @@ function staticAssetMiddleware(req, res, next) {
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
       return res.send(fs.readFileSync(diskFile));
     }
-  } catch (err) {}
+  } catch (_) {}
 
   next();
 }
@@ -59,14 +53,11 @@ function staticAssetMiddleware(req, res, next) {
 function createServer(config, onStateChange) {
   const app = express();
   app.use(express.json());
-
-  // Static assets (Both mobile PWA at / and PC console at /pc)
   app.use(staticAssetMiddleware);
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
 
-  // Connected devices tracking
   const activeClients = new Map();
   const desktopListeners = new Set();
   let proximityCountdown = null;
@@ -75,7 +66,7 @@ function createServer(config, onStateChange) {
   function getCurrentState() {
     const devices = Array.from(activeClients.values()).map(c => ({
       id: c.id,
-      name: c.deviceName || 'Mobile Device',
+      name: c.deviceName || 'Node',
       ip: c.ip,
       lastSeen: c.lastSeen,
       battery: c.battery,
@@ -92,28 +83,20 @@ function createServer(config, onStateChange) {
     };
   }
 
-  // Helper to notify desktop UI of changes
   function notifyState() {
     const state = getCurrentState();
-    if (onStateChange) {
-      onStateChange(state);
-    }
+    if (onStateChange) onStateChange(state);
 
-    // Broadcast to any browser-based desktop dashboards connected via WS
-    const broadcastMsg = JSON.stringify({ type: 'server_state', state });
+    const payload = JSON.stringify({ type: 'server_state', state });
     for (const ws of desktopListeners) {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(broadcastMsg);
-      }
+      if (ws.readyState === WebSocket.OPEN) ws.send(payload);
     }
   }
 
-  // Check auth
   function isAuthorized(token) {
-    return token && token === config.authToken;
+    return Boolean(token && token === config.authToken);
   }
 
-  // REST API: PC Status
   app.get('/api/status', (req, res) => {
     res.json({
       hostname: getHostname(),
@@ -124,7 +107,6 @@ function createServer(config, onStateChange) {
     });
   });
 
-  // REST API: Initial data for PC Web Dashboard
   app.get('/api/desktop-init', (req, res) => {
     const ip = getPrimaryIp();
     res.json({
@@ -138,7 +120,6 @@ function createServer(config, onStateChange) {
     });
   });
 
-  // REST API: Update settings from PC Dashboard
   app.post('/api/config', (req, res) => {
     const updates = req.body;
     if (typeof updates.proximityLockEnabled === 'boolean') {
@@ -156,9 +137,8 @@ function createServer(config, onStateChange) {
     res.json({ success: true, config });
   });
 
-  // REST API: Pairing validation
   app.post('/api/pair', (req, res) => {
-    const { pin, token, deviceName } = req.body;
+    const { pin, token } = req.body;
     if (token === config.authToken || pin === config.pairingPin) {
       res.json({
         success: true,
@@ -166,46 +146,40 @@ function createServer(config, onStateChange) {
         hostname: getHostname()
       });
     } else {
-      res.status(401).json({ success: false, message: 'Invalid PIN or Token' });
+      res.status(401).json({ success: false, message: 'invalid credentials' });
     }
   });
 
-  // REST API: Instant Lock trigger
   app.post('/api/lock', (req, res) => {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.replace(/^Bearer\s+/, '') || req.body.token;
-
-    // Allow localhost/127.0.0.1 or authenticated mobile clients
     const isLocal = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
+
     if (!isLocal && !isAuthorized(token)) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
+      return res.status(401).json({ success: false, message: 'unauthorized' });
     }
 
-    const source = req.body.source || (isLocal ? 'PC Dashboard' : 'Mobile Web App');
+    const source = req.body.source || (isLocal ? 'desktop' : 'mobile');
     const locked = lockWindows(source);
     notifyState();
     res.json({ success: locked });
   });
 
-  // REST API: Simple GET Lock trigger (perfect for iOS Siri Shortcuts & Action Button!)
   app.get('/api/shortcut-lock', (req, res) => {
-    const token = req.query.token;
-    if (!isAuthorized(token)) {
-      return res.status(401).send('Unauthorized: Invalid Token');
+    if (!isAuthorized(req.query.token)) {
+      return res.status(401).send('unauthorized');
     }
-
-    lockWindows('iOS Shortcut / Action Button');
+    lockWindows('ios shortcut');
     notifyState();
-    res.send('PC Locked Successfully!');
+    res.send('ok');
   });
 
-  // REST API: Get Pairing QR Code as Data URL
   app.get('/api/qr', async (req, res) => {
     const ip = getPrimaryIp();
     const url = `http://${ip}:${config.port}/?token=${config.authToken}`;
     try {
       const qrDataUrl = await QRCode.toDataURL(url, {
-        margin: 2,
+        margin: 1,
         width: 320,
         color: { dark: '#000000', light: '#ffffff' }
       });
@@ -215,18 +189,14 @@ function createServer(config, onStateChange) {
     }
   });
 
-  // Proximity monitor loop (runs every second)
   const monitorInterval = setInterval(() => {
     const now = Date.now();
     const thresholdMs = config.timeoutSeconds * 1000;
 
-    // Proximity check logic
     if (config.proximityLockEnabled && activeClients.size > 0) {
       let latestHeartbeat = 0;
       for (const client of activeClients.values()) {
-        if (client.lastSeen > latestHeartbeat) {
-          latestHeartbeat = client.lastSeen;
-        }
+        if (client.lastSeen > latestHeartbeat) latestHeartbeat = client.lastSeen;
       }
 
       const elapsed = now - latestHeartbeat;
@@ -244,33 +214,27 @@ function createServer(config, onStateChange) {
               clearInterval(proximityCountdown);
               proximityCountdown = null;
               countdownSecondsLeft = 0;
-              lockWindows('Proximity Auto-Lock (Walked Away)');
+              lockWindows('proximity timeout');
               activeClients.clear();
               notifyState();
             }
           }, 1000);
         }
-      } else {
-        if (proximityCountdown) {
-          clearInterval(proximityCountdown);
-          proximityCountdown = null;
-          countdownSecondsLeft = 0;
-          console.log('[DynamicLock] Proximity auto-lock canceled: Device heartbeat restored.');
-          notifyState();
-        }
-      }
-    } else {
-      if (proximityCountdown) {
+      } else if (proximityCountdown) {
         clearInterval(proximityCountdown);
         proximityCountdown = null;
         countdownSecondsLeft = 0;
+        notifyState();
       }
+    } else if (proximityCountdown) {
+      clearInterval(proximityCountdown);
+      proximityCountdown = null;
+      countdownSecondsLeft = 0;
     }
 
     notifyState();
   }, 1000);
 
-  // WebSocket Connection Handling
   wss.on('connection', (ws, req) => {
     const ip = req.socket.remoteAddress;
     const clientId = Math.random().toString(36).substring(2, 9);
@@ -281,7 +245,6 @@ function createServer(config, onStateChange) {
         const data = JSON.parse(message.toString());
 
         if (data.type === 'desktop_listen') {
-          // Register browser dashboard as listener
           isDesktopListener = true;
           desktopListeners.add(ws);
           ws.send(JSON.stringify({ type: 'server_state', state: getCurrentState() }));
@@ -291,8 +254,8 @@ function createServer(config, onStateChange) {
               id: clientId,
               ws,
               ip,
-              deviceName: data.deviceName || 'Mobile Device',
-              battery: data.battery || null,
+              deviceName: data.deviceName || 'Node',
+              battery: data.battery ?? null,
               lastSeen: Date.now()
             });
 
@@ -304,7 +267,7 @@ function createServer(config, onStateChange) {
             }));
             notifyState();
           } else {
-            ws.send(JSON.stringify({ type: 'auth_error', message: 'Authentication failed' }));
+            ws.send(JSON.stringify({ type: 'auth_error' }));
             ws.close();
           }
         } else if (data.type === 'heartbeat') {
@@ -313,39 +276,27 @@ function createServer(config, onStateChange) {
             client.lastSeen = Date.now();
             if (data.deviceName) client.deviceName = data.deviceName;
             if (data.battery !== undefined) client.battery = data.battery;
-
-            ws.send(JSON.stringify({
-              type: 'heartbeat_ack',
-              serverTime: Date.now()
-            }));
+            ws.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
           }
         } else if (data.type === 'lock') {
           const client = activeClients.get(clientId);
-          const source = client ? (client.deviceName || 'iPhone') : 'Mobile Device';
-          lockWindows(source);
+          lockWindows(client ? client.deviceName : 'remote node');
           ws.send(JSON.stringify({ type: 'locked', success: true }));
           notifyState();
         }
       } catch (err) {
-        console.error('WebSocket message parsing error:', err);
+        console.error('[airlock] message decode error:', err);
       }
     });
 
-    ws.on('close', () => {
-      if (isDesktopListener) {
-        desktopListeners.delete(ws);
-      }
+    const cleanup = () => {
+      if (isDesktopListener) desktopListeners.delete(ws);
       activeClients.delete(clientId);
       notifyState();
-    });
+    };
 
-    ws.on('error', () => {
-      if (isDesktopListener) {
-        desktopListeners.delete(ws);
-      }
-      activeClients.delete(clientId);
-      notifyState();
-    });
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
   });
 
   return {
@@ -366,15 +317,13 @@ function createServer(config, onStateChange) {
       return new Promise((resolve) => {
         clearInterval(monitorInterval);
         if (proximityCountdown) clearInterval(proximityCountdown);
-        for (const ws of activeClients.values()) {
-          try { ws.ws.terminate(); } catch (e) {}
+        for (const c of activeClients.values()) {
+          try { c.ws.terminate(); } catch (_) {}
         }
         for (const ws of desktopListeners) {
-          try { ws.terminate(); } catch (e) {}
+          try { ws.terminate(); } catch (_) {}
         }
-        wss.close(() => {
-          server.close(resolve);
-        });
+        wss.close(() => server.close(resolve));
       });
     }
   };

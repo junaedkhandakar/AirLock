@@ -1,9 +1,9 @@
 const { exec } = require('child_process');
 
 let isLocking = false;
-let lockHistory = [];
+const lockHistory = [];
 
-function lockWindows(source = 'Unknown') {
+function lockWindows(source = 'local') {
   if (isLocking) return false;
   isLocking = true;
 
@@ -15,21 +15,18 @@ function lockWindows(source = 'Unknown') {
   lockHistory.unshift(event);
   if (lockHistory.length > 50) lockHistory.pop();
 
-  console.log(`[DynamicLock] Locking Windows PC now (Triggered by: ${source})...`);
+  console.log(`[airlock] lock workstation trigger: ${source}`);
 
-  // Call user32.dll LockWorkStation via rundll32
   exec('rundll32.exe user32.dll,LockWorkStation', (err) => {
     isLocking = false;
-    if (err) {
-      console.error('[DynamicLock] Failed to lock screen:', err);
-    }
+    if (err) console.error('[airlock] lock execution failed:', err);
   });
 
   return true;
 }
 
 function playWarningSound() {
-  exec('powershell -Command "[console]::beep(880, 200); [console]::beep(880, 200)"', () => {});
+  exec('powershell -NoProfile -Command "[console]::beep(880, 200); [console]::beep(880, 200)"', () => {});
 }
 
 function getLockHistory() {

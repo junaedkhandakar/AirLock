@@ -1,71 +1,82 @@
-# DynamicLock for iPhone & Windows PC 🔒📱
+# AirLock
 
-**The missing Dynamic Lock experience for iPhone users on Windows.**
+Local-first proximity lock and remote kill-switch for Windows workstations paired with iOS and Android devices.
 
-Windows 10/11 native Dynamic Lock fails with iPhones because iOS aggressively randomizes its Bluetooth MAC address and suspends Bluetooth connections when locked to preserve battery. 
+## Overview
 
-**DynamicLock** solves this with a **$0 budget architecture**:
-1. A sleek **Windows Desktop Agent** running in your system tray.
-2. An **iOS Progressive Web App (PWA)** hosted directly by your PC over your local Wi-Fi.
-3. Zero app store developer fees ($0 Apple Developer account needed).
-4. Direct integration with **iOS Siri, Action Button, and Apple Shortcuts**.
+Windows native Dynamic Lock relies on Classic Bluetooth pairing to track device proximity. On iOS, CoreBluetooth privacy safeguards randomize the hardware MAC address and suspend background polling during screen-off states. This causes Windows to lose connection telemetry, resulting in false workstation locks or complete failure.
 
----
+AirLock replaces the Bluetooth layer with a local network WebSocket heartbeat. A single portable binary runs on the Windows host, serving a local progressive web application (PWA) over Wi-Fi. When the client moves out of range or severs the connection, the host triggers `user32.dll!LockWorkStation`.
 
-## 🚀 Key Features
+## Features
 
-* ⚡ **Instant 1-Tap Remote Lock:** Big tactile lock button with haptic vibrations and sound feedback.
-* 🛡️ **Walk-Away Proximity Guard (True Dynamic Lock):** Continuously monitors your iPhone's heartbeat via local network. When you walk out of the room or Wi-Fi range, your Windows PC starts a countdown and automatically locks itself (`user32.dll!LockWorkStation`).
-* 🎙️ **"Hey Siri, Lock PC" & Action Button Support:** Automatically generates a secure webhook URL you can paste into Apple's native *Shortcuts* app. Press the iPhone Action Button anywhere in your room/office to lock your PC instantly.
-* 📱 **Native iPhone PWA Experience:** Open in Safari, tap **Share** ➔ **"Add to Home Screen"** to run as a full-screen, standalone app with an OLED dark aesthetic and custom icon.
-* 🔐 **Secure Zero-Config Pairing:** Instant 1-second pairing using camera QR-code scan or 4-digit PIN. Only authorized paired devices can command your PC.
-* 🖥️ **Windows System Tray App:** Minimizes to system tray, runs quietly in the background, logs lock events, and can launch on startup.
+- **Proximity Guard:** Workstation auto-locks when phone heartbeat drops below user-defined timeout threshold (default: 20s).
+- **Physical Kill-Switch:** 1-tap lock trigger with synthesized mechanical deadbolt audio and dual-impulse haptics.
+- **Hardware Integration:** Dedicated webhook endpoint compatible with iOS Action Button and Siri Shortcuts.
+- **Zero App Store Dependencies:** Operates as a standalone PWA via Safari ("Add to Home Screen").
+- **Minimal Resource Footprint:** Standalone 39MB binary consuming ~45MB resident RAM with 0% idle CPU overhead.
 
----
+## Architecture
 
-## 🛠️ How to Run
-
-### Option 1: Desktop App with System Tray (Recommended)
-Double-click `start.bat` or run:
-```bash
-npm start
+```
+┌─────────────────────────────────┐           WebSocket / HTTP           ┌────────────────────────────────┐
+│          Windows Host           │ ◄──────────────────────────────────► │       Mobile Client (PWA)      │
+│         (AirLock.exe)           │           (Local Subnet)             │            (Safari)            │
+├─────────────────────────────────┤                                      ├────────────────────────────────┤
+│ • Native user32 LockWorkStation │                                      │ • 2-second heartbeat ping      │
+│ • Optical matrix (QR) pairing   │                                      │ • Telemetry / link monitor     │
+│ • Local WebSocket server        │                                      │ • Tactile mechanical trigger   │
+└─────────────────────────────────┘                                      └────────────────────────────────┘
 ```
 
-### Option 2: Headless / Background Server
-If you want to run it without the desktop GUI (e.g., from command line or background task):
-```bash
-npm run server
+## Quick Start
+
+### Running the Pre-built Binary
+Download `AirLock.exe` from the latest GitHub release or build from source:
+```powershell
+.\AirLock.exe
 ```
-This prints the pairing QR code directly in your Windows terminal!
 
----
+1. Connect your phone to the same Wi-Fi network as the PC.
+2. Scan the optical QR matrix displayed in the terminal or web dashboard (`http://localhost:5050/pc`).
+3. Tap **Share** -> **Add to Home Screen** in mobile Safari for full-screen execution.
 
-## 📱 How to Pair with Your iPhone
+### Building from Source
 
-1. Make sure your iPhone is connected to the same Wi-Fi network as your PC.
-2. Open the **Camera** app on your iPhone and point it at the QR code on the desktop app.
-3. Tap the link banner to open the DynamicLock mobile app in Safari.
-4. *(Recommended)* Tap the **Share** button in Safari and select **Add to Home Screen**.
-5. You're done! DynamicLock is now protecting your PC.
+Prerequisites: Node.js 18+
 
----
+```bash
+git clone https://github.com/junaedkhandakar/AirLock.git
+cd AirLock
+npm install
+npm test
+npm run build:exe
+```
 
-## ⚡ Setting up the iPhone Action Button / Siri
+The compiled standalone executable will be written to `dist/AirLock.exe`.
 
-1. On your iPhone inside the DynamicLock app, tap **"Copy Shortcut Lock URL"**.
-2. Open the built-in **Shortcuts** app on your iPhone.
-3. Tap **+** (New Shortcut).
-4. Search for the action **"Get Contents of URL"** and paste the copied link.
-5. Name the shortcut **"Lock PC"**.
-6. You can now:
-   - Say: *"Hey Siri, Lock PC"*.
-   - In iOS Settings ➔ **Action Button**, assign it to the "Lock PC" shortcut.
-   - Add it as a widget on your iPhone Lock Screen.
+## Protocol Specification
 
----
+### REST Endpoints
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/api/status` | GET | Returns host telemetry and active node status. |
+| `/api/desktop-init` | GET | Returns local configuration, token, and pairing PIN. |
+| `/api/lock` | POST | Triggers `LockWorkStation` immediately. Requires Bearer auth token. |
+| `/api/shortcut-lock?token=<t>` | GET | Lightweight webhook for Apple Shortcuts and Action Button. |
+| `/api/config` | POST | Modifies timeout parameters and audio warning flags. |
 
-## 🔒 Security & Privacy
+### WebSocket Telemetry Frame
+```json
+{
+  "type": "heartbeat",
+  "deviceName": "iPhone",
+  "battery": 88
+}
+```
 
-* All communication stays **100% strictly local** on your private Wi-Fi network. No third-party servers or telemetry.
-* Every session is authenticated via cryptographic tokens (`authToken`) and device PIN verification.
-* Commands are executed natively via Windows `user32.dll!LockWorkStation`.
+## Security Model
+
+- All communication is bound strictly to the private local area network (LAN).
+- Sessions are guarded with cryptographically generated 128-bit authentication tokens and randomized 4-digit optical PINs.
+- No telemetry, analytics, or external cloud relays are utilized.

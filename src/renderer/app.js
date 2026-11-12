@@ -3,7 +3,6 @@ let currentUrl = '';
 let currentShortcutUrl = '';
 let ws = null;
 
-// DOM Elements
 const hostTag = document.getElementById('hostTag');
 const qrImage = document.getElementById('qrImage');
 const serverUrl = document.getElementById('serverUrl');
@@ -32,7 +31,7 @@ async function init() {
       const res = await fetch('/api/desktop-init');
       initialData = await res.json();
     } catch (err) {
-      console.error('Failed to load init data:', err);
+      console.error('[airlock] init error:', err);
       return;
     }
   }
@@ -45,26 +44,18 @@ async function init() {
   serverUrl.textContent = initialData.url;
   pinCode.textContent = currentConfig.pairingPin;
 
-  // Set inputs
-  toggleProximity.checked = !!currentConfig.proximityLockEnabled;
+  toggleProximity.checked = Boolean(currentConfig.proximityLockEnabled);
   timeoutRange.value = currentConfig.timeoutSeconds || 20;
   timeoutLabel.textContent = `${timeoutRange.value}S`;
-  toggleSound.checked = !!currentConfig.warningSound;
+  toggleSound.checked = Boolean(currentConfig.warningSound);
 
-  // Fetch QR Code
   try {
     const res = await fetch('/api/qr');
     const qrData = await res.json();
-    if (qrData.qrDataUrl) {
-      qrImage.src = qrData.qrDataUrl;
-    }
-  } catch (err) {
-    console.error('Failed to load QR:', err);
-  }
+    if (qrData.qrDataUrl) qrImage.src = qrData.qrDataUrl;
+  } catch (_) {}
 
-  if (initialData.history) {
-    renderHistory(initialData.history);
-  }
+  if (initialData.history) renderHistory(initialData.history);
 
   setupEventListeners();
 
@@ -77,27 +68,17 @@ async function init() {
 
 function connectBrowserWebSocket() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${protocol}//${window.location.host}`;
-
   try {
-    ws = new WebSocket(wsUrl);
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'desktop_listen' }));
-    };
+    ws = new WebSocket(`${protocol}//${window.location.host}`);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'desktop_listen' }));
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
-        if (msg.type === 'server_state') {
-          renderServerState(msg.state);
-        }
-      } catch (e) {}
+        if (msg.type === 'server_state') renderServerState(msg.state);
+      } catch (_) {}
     };
-    ws.onclose = () => {
-      setTimeout(connectBrowserWebSocket, 2000);
-    };
-  } catch (err) {
-    console.error('WebSocket connection error:', err);
-  }
+    ws.onclose = () => setTimeout(connectBrowserWebSocket, 2000);
+  } catch (_) {}
 }
 
 async function updateSettings(updates) {
@@ -120,18 +101,15 @@ async function triggerDesktopLock() {
     await fetch('/api/lock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: 'PC Console' })
+      body: JSON.stringify({ source: 'console' })
     });
   }
-  setTimeout(() => {
-    btnTestLock.style.opacity = '1';
-  }, 1000);
+  setTimeout(() => { btnTestLock.style.opacity = '1'; }, 1000);
 }
 
 function setupEventListeners() {
   btnTestLock.addEventListener('click', triggerDesktopLock);
 
-  // Keyboard Hotkey Lock: Space or 'L'
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (e.code === 'Space' || e.key === 'l' || e.key === 'L') {
@@ -140,46 +118,34 @@ function setupEventListeners() {
     }
   });
 
-  // Copy Mobile Link
   btnCopyUrl.addEventListener('click', () => {
     navigator.clipboard.writeText(currentUrl).then(() => {
       copyUrlText.textContent = 'COPIED TO CLIPBOARD';
-      setTimeout(() => {
-        copyUrlText.textContent = 'COPY MOBILE URL';
-      }, 2500);
+      setTimeout(() => { copyUrlText.textContent = 'COPY MOBILE URL'; }, 2500);
     });
   });
 
-  // Copy Action Button Link
   btnCopyShortcut.addEventListener('click', () => {
     navigator.clipboard.writeText(currentShortcutUrl).then(() => {
       copyShortcutText.textContent = 'COPIED TO CLIPBOARD';
-      setTimeout(() => {
-        copyShortcutText.textContent = 'COPY ACTION BUTTON WEBHOOK';
-      }, 2500);
+      setTimeout(() => { copyShortcutText.textContent = 'COPY ACTION BUTTON WEBHOOK'; }, 2500);
     });
   });
 
-  // Settings: Proximity Toggle
   toggleProximity.addEventListener('change', async () => {
-    const enabled = toggleProximity.checked;
-    await updateSettings({ proximityLockEnabled: enabled });
+    await updateSettings({ proximityLockEnabled: toggleProximity.checked });
   });
 
-  // Settings: Timeout Slider
   timeoutRange.addEventListener('input', () => {
     timeoutLabel.textContent = `${timeoutRange.value}S`;
   });
 
   timeoutRange.addEventListener('change', async () => {
-    const timeout = parseInt(timeoutRange.value, 10);
-    await updateSettings({ timeoutSeconds: timeout });
+    await updateSettings({ timeoutSeconds: parseInt(timeoutRange.value, 10) });
   });
 
-  // Settings: Sound Toggle
   toggleSound.addEventListener('change', async () => {
-    const sound = toggleSound.checked;
-    await updateSettings({ warningSound: sound });
+    await updateSettings({ warningSound: toggleSound.checked });
   });
 }
 
@@ -193,7 +159,6 @@ function renderServerState(state) {
     countdownBanner.classList.add('hidden');
   }
 
-  // Devices
   if (state.devices && state.devices.length > 0) {
     deviceList.innerHTML = state.devices.map(device => `
       <div class="node-card">
@@ -212,10 +177,7 @@ function renderServerState(state) {
     `;
   }
 
-  // History
-  if (state.lockHistory) {
-    renderHistory(state.lockHistory);
-  }
+  if (state.lockHistory) renderHistory(state.lockHistory);
 }
 
 function renderHistory(history) {

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const CONFIG_FILE = path.join(process.env.APPDATA || process.env.USERPROFILE || '.', 'DynamicLock', 'config.json');
+const CONFIG_FILE = path.join(process.env.APPDATA || process.env.USERPROFILE || '.', 'AirLock', 'config.json');
 
 function getDefaultConfig() {
   return {
@@ -20,11 +20,10 @@ function getDefaultConfig() {
 function loadConfig() {
   try {
     if (fs.existsSync(CONFIG_FILE)) {
-      const data = fs.readFileSync(CONFIG_FILE, 'utf8');
-      return { ...getDefaultConfig(), ...JSON.parse(data) };
+      return { ...getDefaultConfig(), ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) };
     }
   } catch (err) {
-    console.error('Error reading config, using defaults:', err);
+    console.error('[airlock] invalid config file, resetting to defaults');
   }
   const config = getDefaultConfig();
   saveConfig(config);
@@ -34,12 +33,10 @@ function loadConfig() {
 function saveConfig(config) {
   try {
     const dir = path.dirname(CONFIG_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
   } catch (err) {
-    console.error('Error saving config:', err);
+    console.error('[airlock] failed to persist config:', err);
   }
 }
 
