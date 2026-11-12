@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>AIRLOCK</title>
+  
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AirLock">
+  <meta name="theme-color" content="#000000">
+  
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="manifest" href="/manifest.json">
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="viewport">
+    
+    <!-- Top Telemetry Bar -->
+    <header class="hud-header">
+      <div class="hud-left">
+        <span class="hud-logo">AIRLOCK<span class="version-dot"></span></span>
+        <span class="hud-target" id="pcHostname">SEARCHING...</span>
+      </div>
+      <div class="hud-right">
+        <div class="hud-chip" id="connectionBadge">
+          <span class="chip-beacon"></span>
+          <span class="chip-text" id="statusLabel">DISCONNECTED</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Operational Surface -->
+    <main class="hud-stage" id="mainView">
+      
+      <!-- Live Proximity Radar Ring & Kill-Switch Trigger -->
+      <section class="trigger-matrix">
+        <div class="radar-viewport">
+          <div class="radar-grid"></div>
+          <div class="radar-sweep"></div>
+          <div class="radar-ping-ring ping-1"></div>
+          <div class="radar-ping-ring ping-2"></div>
+          
+          <!-- Tactile Mechanical Obsidian Trigger -->
+          <button class="lock-trigger" id="btnLock" aria-label="Engage Lock">
+            <div class="trigger-bezel">
+              <div class="trigger-core">
+                <div class="trigger-icon-container">
+                  <svg class="trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square">
+                    <rect x="4" y="11" width="16" height="10" rx="1"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    <circle cx="12" cy="16" r="1.5" fill="currentColor"></circle>
+                  </svg>
+                </div>
+                <div class="trigger-label">LOCK PC</div>
+                <div class="trigger-sub" id="lockStatusSub">ENGAGED TO STRIKE</div>
+              </div>
+            </div>
+            <div class="trigger-shockwave" id="shockwave"></div>
+          </button>
+        </div>
+
+        <div class="state-ticker" id="lockFeedback">SYSTEM ARMED // READY</div>
+      </section>
+
+      <!-- Live Telemetry Stream -->
+      <section class="telemetry-deck">
+        <div class="telemetry-cluster">
+          <div class="t-cell">
+            <span class="t-label">AUTO-LOCK</span>
+            <span class="t-val accent" id="timeoutValue">20S AWAY</span>
+          </div>
+          <div class="t-divider"></div>
+          <div class="t-cell">
+            <span class="t-label">HEARTBEAT</span>
+            <span class="t-val" id="latencyValue">-- MS</span>
+          </div>
+          <div class="t-divider"></div>
+          <div class="t-cell">
+            <span class="t-label">LINK INTEGRITY</span>
+            <span class="t-val" id="signalValue">CHECKING</span>
+          </div>
+        </div>
+
+        <div class="proximity-banner">
+          <div class="banner-scanner"></div>
+          <div class="banner-body">
+            <span class="scanner-tag">PROXIMITY RADAR ACTIVE</span>
+            <p>Windows automatically engages LockWorkStation if this device leaves local range.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Action Button & Quick Siri Bar -->
+      <section class="action-strip">
+        <button class="action-btn" id="btnCopyShortcutUrl">
+          <span class="btn-bracket">[</span>
+          <span class="action-btn-text" id="copyBtnText">COPY ACTION BUTTON WEBHOOK</span>
+          <span class="btn-bracket">]</span>
+        </button>
+        <button class="action-sub-btn" id="btnShowInstructions">SHORTCUT GUIDE</button>
+      </section>
+
+    </main>
+
+    <!-- Manual PIN Fallback View -->
+    <main class="pair-view hidden" id="pairView">
+      <div class="terminal-panel">
+        <div class="panel-header">
+          <span class="panel-dot red"></span>
+          <span class="panel-dot yellow"></span>
+          <span class="panel-dot green"></span>
+          <span class="panel-title">TERMINAL // AUTHENTICATION</span>
+        </div>
+        <div class="panel-body">
+          <p class="panel-prompt">&gt; ENTER 4-DIGIT HOST PIN</p>
+          <form id="pairForm">
+            <input type="number" id="pinInput" placeholder="••••" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required>
+            <button type="submit" class="btn-terminal" id="btnSubmitPair">AUTHENTICATE DEVICE</button>
+          </form>
+          <p class="pair-error" id="pairError"></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Shortcuts / Action Button Guide Sheet -->
+    <div class="modal-backdrop hidden" id="instructionsModal">
+      <div class="modal-sheet">
+        <div class="sheet-grip"></div>
+        <div class="sheet-header">
+          <h3>IOS ACTION BUTTON & SIRI</h3>
+          <button class="sheet-close" id="btnCloseModal">ESC</button>
+        </div>
+        <div class="sheet-content">
+          <div class="spec-step">
+            <span class="step-index">01</span>
+            <div class="step-text">
+              <h4>COPY WEBHOOK LINK</h4>
+              <p>Tap "COPY ACTION BUTTON WEBHOOK" on the main console.</p>
+            </div>
+          </div>
+          <div class="spec-step">
+            <span class="step-index">02</span>
+            <div class="step-text">
+              <h4>OPEN APPLE SHORTCUTS</h4>
+              <p>Open Apple Shortcuts, create new shortcut with <code>Get Contents of URL</code>.</p>
+            </div>
+          </div>
+          <div class="spec-step">
+            <span class="step-index">03</span>
+            <div class="step-text">
+              <h4>BIND TO HARDWARE</h4>
+              <p>Go to iOS Settings &gt; Action Button &gt; Shortcut &gt; select your "Lock PC" shortcut.</p>
+            </div>
+          </div>
+        </div>
+        <button class="btn-terminal full" id="btnDismissModal">CONFIRM</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

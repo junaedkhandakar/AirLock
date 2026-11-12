@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIRLOCK // WORKSTATION TELEMETRY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="console-layout">
+    
+    <!-- Top Telemetry Strip -->
+    <header class="console-header">
+      <div class="console-brand">
+        <span class="brand-monogram">AL</span>
+        <div>
+          <h1 class="brand-title">AIRLOCK <span class="tag-version">V1.0</span></h1>
+          <p class="brand-sub" id="hostTag">HOST // INITIALIZING...</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="hotkey-hint">HOTKEY: <kbd>SPACE</kbd> OR <kbd>L</kbd></div>
+        <button class="btn-kill" id="btnTestLock">
+          <span class="btn-dot"></span>
+          <span>LOCK WORKSTATION</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Console Grid -->
+    <main class="console-grid">
+      
+      <!-- Column 1: Optical QR Optical Viewfinder -->
+      <section class="module qr-module">
+        <div class="module-bar">
+          <span class="module-title">[01] MOBILE OPTICAL PAIRING</span>
+          <span class="module-status">READY</span>
+        </div>
+
+        <div class="viewfinder-box">
+          <div class="corner top-left"></div>
+          <div class="corner top-right"></div>
+          <div class="corner bottom-left"></div>
+          <div class="corner bottom-right"></div>
+          <div class="reticle"></div>
+          
+          <div class="qr-canvas-wrapper">
+            <img id="qrImage" alt="Optical Pairing Matrix" src="">
+          </div>
+        </div>
+
+        <div class="param-table">
+          <div class="param-row">
+            <span class="param-key">NETWORK ENDPOINT</span>
+            <span class="param-val" id="serverUrl">---</span>
+          </div>
+          <div class="param-row">
+            <span class="param-key">AUTH PIN</span>
+            <span class="param-val pin" id="pinCode">----</span>
+          </div>
+        </div>
+
+        <div class="button-stack">
+          <button class="btn-console" id="btnCopyUrl">
+            <span id="copyUrlText">COPY MOBILE URL</span>
+          </button>
+          <button class="btn-console" id="btnCopyShortcut">
+            <span id="copyShortcutText">COPY ACTION BUTTON WEBHOOK</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Column 2: Telemetry, Proximity Guard & Node Feed -->
+      <div class="telemetry-column">
+        
+        <!-- Module: Proximity Guard Parameters -->
+        <section class="module config-module">
+          <div class="module-bar">
+            <span class="module-title">[02] DYNAMIC PROXIMITY GUARD</span>
+            <label class="toggle-mech">
+              <input type="checkbox" id="toggleProximity">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="config-controls">
+            <div class="control-row">
+              <div class="control-meta">
+                <span class="control-name">HEARTBEAT DROP TIMEOUT</span>
+                <span class="control-desc">Time elapsed without device ping before trigger</span>
+              </div>
+              <div class="range-wrapper">
+                <input type="range" id="timeoutRange" min="10" max="60" step="5" value="20">
+                <span class="range-indicator" id="timeoutLabel">20S</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-meta">
+                <span class="control-name">AUDIBLE PERIMETER ALERT</span>
+                <span class="control-desc">Acoustic warning prior to screen lock</span>
+              </div>
+              <label class="toggle-mech small">
+                <input type="checkbox" id="toggleSound" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Countdown Alarm Banner -->
+          <div class="alert-banner hidden" id="countdownBanner">
+            <span class="alert-flag">CRITICAL</span>
+            <span>PROXIMITY LOST // LOCKING IN <strong id="countdownSeconds">5</strong>S</span>
+          </div>
+        </section>
+
+        <!-- Module: Connected Hardware Nodes -->
+        <section class="module nodes-module">
+          <div class="module-bar">
+            <span class="module-title">[03] MONITORED MOBILE HARDWARE</span>
+          </div>
+          <div class="nodes-list" id="deviceList">
+            <div class="node-empty">NO MOBILE NODES DETECTED // SCAN OPTICAL MATRIX TO PAIR</div>
+          </div>
+        </section>
+
+        <!-- Module: Security Audit Log Stream -->
+        <section class="module log-module">
+          <div class="module-bar">
+            <span class="module-title">[04] EVENT STREAM AUDIT</span>
+          </div>
+          <div class="log-stream" id="historyList">
+            <div class="log-empty">STANDBY // NO STRIKE EVENTS RECORDED</div>
+          </div>
+        </section>
+
+      </div>
+
+    </main>
+
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
