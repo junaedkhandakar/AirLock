@@ -66,12 +66,17 @@ function ensureAutoStart(enable) {
   if (!isPackaged()) return Promise.resolve(false);
 
   const target = ensureInstalled() || process.execPath;
-  const cmd = enable
-    ? `reg add "${RUN_KEY}" /v AirLock /t REG_SZ /d "${target}" /f`
-    : `reg delete "${RUN_KEY}" /v AirLock /f`;
+  const psPath = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+  // quoted exe path + arg so paths with spaces still work in the Run key
+  const value = `"${target}" --minimized`;
+  const ps = enable
+    ? `Set-ItemProperty -Path '${psPath}' -Name AirLock -Value '${value.replace(/'/g, "''")}'`
+    : `Remove-ItemProperty -Path '${psPath}' -Name AirLock -ErrorAction SilentlyContinue`;
 
   return new Promise((resolve) => {
-    exec(cmd, { windowsHide: true }, (err) => resolve(!err));
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      windowsHide: true
+    }, (err) => resolve(!err));
   });
 }
 

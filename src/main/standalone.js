@@ -3,10 +3,11 @@ const { loadConfig } = require('./config');
 const { getPrimaryIp, getHostname } = require('./network');
 const { ensureFirewall, ensureAutoStart, startIdleMonitor, isPackaged } = require('./win');
 const { startTray } = require('./tray');
-const { openPairWindow } = require('./gui');
+const { openDashboard } = require('./gui');
 
 const config = loadConfig();
 const server = createServer(config);
+const minimized = process.argv.includes('--minimized') || process.argv.includes('--quiet');
 
 async function run() {
   if (process.argv.includes('--uninstall')) {
@@ -27,7 +28,9 @@ async function run() {
 
   startTray(config.port);
 
-  await openPairWindow(config);
+  if (!minimized) {
+    await openDashboard(config.port);
+  }
 
   ensureFirewall(config.port).then(() => {});
 

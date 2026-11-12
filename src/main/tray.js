@@ -31,7 +31,7 @@ $iconOff = Get-AirLockIcon '#FF3344'
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 
 $itemOpen = $menu.Items.Add('Open Dashboard')
-$itemOpen.Add_Click({ Start-Process $base + '/pc' }) | Out-Null
+$itemOpen.Add_Click({ Start-Process ($base + '/pc') }) | Out-Null
 
 $itemLock = $menu.Items.Add('Lock Workstation Now')
 $itemLock.Add_Click({
