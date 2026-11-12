@@ -8,7 +8,7 @@
     "desktop": "electron .",
     "test": "node tests/test-suite.js",
     "bundle": "node scripts/bundle-assets.js",
-    "build:exe": "npm run bundle && npx pkg@5.8.1 src/main/standalone.js --target node18-win-x64 --output dist/AirLock.exe"
+    "build:exe": "npm run bundle && npx pkg@5.8.1 src/main/standalone.js --target node18-win-x64 --output dist/AirLock.exe && node scripts/patch-gui.js dist/AirLock.exe"
   },
   "pkg": {
     "assets": [
