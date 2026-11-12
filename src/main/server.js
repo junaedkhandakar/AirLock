@@ -7,6 +7,13 @@ const QRCode = require('qrcode');
 const { lockWindows, playWarningSound, getLockHistory } = require('./lock');
 const { getPrimaryIp, getHostname } = require('./network');
 const { saveConfig } = require('./config');
+const probe = require('./probe');
+
+let getIdleMs = null;
+
+function setIdleProvider(fn) {
+  getIdleMs = fn;
+}
 
 let bundledAssets = null;
 try {
@@ -58,23 +65,27 @@ function createServer(config, onStateChange) {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
 
-  const activeClients = new Map();
+  const devices = new Map();
   const desktopListeners = new Set();
   let proximityCountdown = null;
   let countdownSecondsLeft = 0;
 
+  function presenceOf(device) {
+    return Math.max(device.lastSeen, probe.lastSeen(device.ip));
+  }
+
   function getCurrentState() {
-    const devices = Array.from(activeClients.values()).map(c => ({
-      id: c.id,
+    const mapped = Array.from(devices.values()).map(c => ({
+      id: c.ip,
       name: c.deviceName || 'Node',
       ip: c.ip,
       lastSeen: c.lastSeen,
       battery: c.battery,
-      isAlive: (Date.now() - c.lastSeen) < 5000
+      isAlive: (Date.now() - presenceOf(c)) < 5000
     }));
 
     return {
-      devices,
+      devices: mapped,
       proximityLockEnabled: config.proximityLockEnabled,
       timeoutSeconds: config.timeoutSeconds,
       warningSound: config.warningSound,
@@ -98,12 +109,24 @@ function createServer(config, onStateChange) {
   }
 
   app.get('/api/status', (req, res) => {
+    const now = Date.now();
+    let hasLiveDevice = false;
+
+    for (const device of devices.values()) {
+      if (now - presenceOf(device) < 5000) {
+        hasLiveDevice = true;
+        break;
+      }
+    }
+
     res.json({
       hostname: getHostname(),
       ip: getPrimaryIp(),
       proximityLockEnabled: config.proximityLockEnabled,
       timeoutSeconds: config.timeoutSeconds,
-      hasActiveDevice: activeClients.size > 0
+      hasActiveDevice: devices.size > 0,
+      hasLiveDevice,
+      userIdleMs: getIdleMs ? getIdleMs() : null
     });
   });
 
@@ -193,15 +216,20 @@ function createServer(config, onStateChange) {
     const now = Date.now();
     const thresholdMs = config.timeoutSeconds * 1000;
 
-    if (config.proximityLockEnabled && activeClients.size > 0) {
-      let latestHeartbeat = 0;
-      for (const client of activeClients.values()) {
-        if (client.lastSeen > latestHeartbeat) latestHeartbeat = client.lastSeen;
+    if (config.proximityLockEnabled && devices.size > 0) {
+      let latestPresence = 0;
+
+      for (const client of devices.values()) {
+        probe.probe(client.ip);
+        const presence = Math.max(client.lastSeen, probe.lastSeen(client.ip));
+        if (presence > latestPresence) latestPresence = presence;
       }
 
-      const elapsed = now - latestHeartbeat;
+      const elapsed = now - latestPresence;
+      const idleMs = getIdleMs ? getIdleMs() : null;
+      const userIsAtPc = idleMs !== null && idleMs < 15000;
 
-      if (elapsed > thresholdMs) {
+      if (elapsed > thresholdMs && !userIsAtPc) {
         if (!proximityCountdown) {
           countdownSecondsLeft = config.gracePeriodSeconds;
           if (config.warningSound) playWarningSound();
@@ -215,7 +243,8 @@ function createServer(config, onStateChange) {
               proximityCountdown = null;
               countdownSecondsLeft = 0;
               lockWindows('proximity timeout');
-              activeClients.clear();
+              for (const c of devices.values()) probe.forget(c.ip);
+              devices.clear();
               notifyState();
             }
           }, 1000);
@@ -236,9 +265,9 @@ function createServer(config, onStateChange) {
   }, 1000);
 
   wss.on('connection', (ws, req) => {
-    const ip = req.socket.remoteAddress;
-    const clientId = Math.random().toString(36).substring(2, 9);
+    const ip = probe.normalize(req.socket.remoteAddress) || req.socket.remoteAddress;
     let isDesktopListener = false;
+    let deviceKey = null;
 
     ws.on('message', (message) => {
       try {
@@ -250,12 +279,14 @@ function createServer(config, onStateChange) {
           ws.send(JSON.stringify({ type: 'server_state', state: getCurrentState() }));
         } else if (data.type === 'auth') {
           if (data.token === config.authToken || data.pin === config.pairingPin) {
-            activeClients.set(clientId, {
-              id: clientId,
-              ws,
+            deviceKey = ip;
+            const existing = devices.get(deviceKey);
+
+            devices.set(deviceKey, {
               ip,
-              deviceName: data.deviceName || 'Node',
-              battery: data.battery ?? null,
+              ws,
+              deviceName: data.deviceName || (existing && existing.deviceName) || 'Node',
+              battery: data.battery ?? (existing ? existing.battery : null),
               lastSeen: Date.now()
             });
 
@@ -271,16 +302,16 @@ function createServer(config, onStateChange) {
             ws.close();
           }
         } else if (data.type === 'heartbeat') {
-          const client = activeClients.get(clientId);
-          if (client) {
-            client.lastSeen = Date.now();
-            if (data.deviceName) client.deviceName = data.deviceName;
-            if (data.battery !== undefined) client.battery = data.battery;
+          const device = deviceKey && devices.get(deviceKey);
+          if (device) {
+            device.lastSeen = Date.now();
+            if (data.deviceName) device.deviceName = data.deviceName;
+            if (data.battery !== undefined) device.battery = data.battery;
             ws.send(JSON.stringify({ type: 'heartbeat_ack', serverTime: Date.now() }));
           }
         } else if (data.type === 'lock') {
-          const client = activeClients.get(clientId);
-          lockWindows(client ? client.deviceName : 'remote node');
+          const device = deviceKey && devices.get(deviceKey);
+          lockWindows(device ? device.deviceName : 'remote node');
           ws.send(JSON.stringify({ type: 'locked', success: true }));
           notifyState();
         }
@@ -291,7 +322,10 @@ function createServer(config, onStateChange) {
 
     const cleanup = () => {
       if (isDesktopListener) desktopListeners.delete(ws);
-      activeClients.delete(clientId);
+      if (deviceKey) {
+        const device = devices.get(deviceKey);
+        if (device && device.ws === ws) device.ws = null;
+      }
       notifyState();
     };
 
@@ -317,8 +351,8 @@ function createServer(config, onStateChange) {
       return new Promise((resolve) => {
         clearInterval(monitorInterval);
         if (proximityCountdown) clearInterval(proximityCountdown);
-        for (const c of activeClients.values()) {
-          try { c.ws.terminate(); } catch (_) {}
+        for (const c of devices.values()) {
+          try { if (c.ws) c.ws.terminate(); } catch (_) {}
         }
         for (const ws of desktopListeners) {
           try { ws.terminate(); } catch (_) {}
@@ -329,4 +363,4 @@ function createServer(config, onStateChange) {
   };
 }
 
-module.exports = { createServer };
+module.exports = { createServer, setIdleProvider };

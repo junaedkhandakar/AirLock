@@ -2,6 +2,7 @@ const http = require('http');
 const { WebSocket } = require('ws');
 const { createServer } = require('../src/main/server');
 const { loadConfig, saveConfig } = require('../src/main/config');
+const probe = require('../src/main/probe');
 
 async function runTests() {
   console.log('====================================================');
@@ -9,6 +10,8 @@ async function runTests() {
   console.log('====================================================\n');
 
   const config = loadConfig();
+  const originalProximity = config.proximityLockEnabled;
+  config.proximityLockEnabled = false;
   const testPort = 5055;
   let passed = 0;
   let failed = 0;
@@ -163,10 +166,50 @@ async function runTests() {
     const desktopWsOk = await desktopWsPromise;
     assert(desktopWsOk, 'Desktop WebSocket listener receives real-time server_state telemetry broadcast');
 
+    // ----------------------------------------------------
+    // TEST 4: LAN PROBE PRESENCE (screen-off resilience)
+    // ----------------------------------------------------
+    console.log('\n--- SUITE 4: LAN PROBE & DEVICE PERSISTENCE ---');
+
+    assert(probe.normalize('::ffff:192.168.0.42') === '192.168.0.42', 'probe strips IPv4-mapped IPv6 prefix');
+    assert(probe.normalize('127.0.0.1') === null, 'probe ignores loopback address');
+    assert(probe.normalize('::1') === null, 'probe ignores IPv6 loopback');
+    assert(probe.normalize(null) === null, 'probe handles missing address');
+    assert(probe.lastSeen('10.255.255.1') === 0, 'unknown host reports zero presence');
+
+    const persistPromise = new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${testPort}`);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'auth', token: config.authToken, deviceName: 'Persist Node' }));
+      });
+      ws.on('message', (data) => {
+        const msg = JSON.parse(data.toString());
+        if (msg.type === 'auth_ok') ws.close();
+      });
+      ws.on('close', () => {
+        setTimeout(async () => {
+          try {
+            const res = await fetch(`http://127.0.0.1:${testPort}/api/status`);
+            const body = await res.json();
+            resolve(body.hasActiveDevice === true);
+          } catch (err) {
+            reject(err);
+          }
+        }, 300);
+      });
+      ws.on('error', reject);
+      setTimeout(() => reject(new Error('persistence test timeout')), 5000);
+    });
+
+    const persisted = await persistPromise;
+    assert(persisted, 'device record survives socket close so walk-away lock can still fire');
+
   } catch (err) {
     console.error('Test execution error:', err);
     failed++;
   } finally {
+    config.proximityLockEnabled = originalProximity;
+    saveConfig(config);
     await serverInstance.stop();
   }
 
