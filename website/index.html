@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirLock // Dynamic Lock for Windows & iPhone</title>
+  
+  <meta name="description" content="The missing Dynamic Lock experience for iPhone users on Windows. Walk-away proximity lock & iPhone Action Button triggers.">
+  <meta name="theme-color" content="#000000">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- Background Scanlines -->
+  <div class="scanlines"></div>
+
+  <!-- Navigation -->
+  <header class="nav-bar">
+    <div class="nav-brand">
+      <span class="logo-box">AL</span>
+      <span class="brand-name">AIRLOCK</span>
+    </div>
+    <div class="nav-links">
+      <a href="#features">FEATURES</a>
+      <a href="#how-it-works">PROTOCOL</a>
+      <a href="/AirLock.exe" class="nav-btn-download">GET AIRLOCK.EXE</a>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main class="hero-section">
+    <div class="badge-status">
+      <span class="status-pulse"></span>
+      <span>V1.0 PUBLIC RELEASE // PORTABLE WINDOWS BINARY</span>
+    </div>
+
+    <h1 class="hero-title">
+      THE MISSING DYNAMIC LOCK<br>
+      <span class="hero-gradient">FOR WINDOWS & IPHONE</span>
+    </h1>
+
+    <p class="hero-desc">
+      Windows Dynamic Lock fails with iPhone because Apple aggressively randomizes Bluetooth addresses and sleeps idle connections. 
+      AirLock fixes this natively with zero app store fees and zero memory bloat.
+    </p>
+
+    <div class="cta-group">
+      <a href="/AirLock.exe" class="btn-primary" download="AirLock.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="download-icon">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <div class="btn-text">
+          <span class="btn-main">DOWNLOAD AIRLOCK FOR WINDOWS</span>
+          <span class="btn-sub">Single Portable Binary (39 MB) • Windows 10 & 11</span>
+        </div>
+      </a>
+      <div class="cta-meta">
+        <span>✓ ZERO INSTALLATION</span>
+        <span>✓ NO NODE.JS NEEDED</span>
+        <span>✓ ~45MB RAM</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Spec Highlights -->
+  <section class="features-grid" id="features">
+    
+    <div class="feature-card">
+      <div class="feature-header">
+        <span class="f-num">01</span>
+        <span class="f-tag">PROXIMITY RADAR</span>
+      </div>
+      <h3>WALK-AWAY AUTO LOCK</h3>
+      <p>Continuous local heartbeat telemetry. When your iPhone leaves your desk or Wi-Fi range, Windows executes a native LockWorkStation strike.</p>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-header">
+        <span class="f-num">02</span>
+        <span class="f-tag">HARDWARE INTEGRATION</span>
+      </div>
+      <h3>ACTION BUTTON & SIRI</h3>
+      <p>Includes a dedicated webhook endpoint. Bind it directly to your iPhone 15/16 Action Button or voice command: "Hey Siri, Lock PC".</p>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-header">
+        <span class="f-num">03</span>
+        <span class="f-tag">NO APP STORE FRICTION</span>
+      </div>
+      <h3>NATIVE MOBILE PWA</h3>
+      <p>Scan the optical QR code on your PC screen to open the app on your iPhone. Tap "Add to Home Screen" for a full-screen standalone OLED app.</p>
+    </div>
+
+    <div class="feature-card">
+      <div class="feature-header">
+        <span class="f-num">04</span>
+        <span class="f-tag">ZERO RAM HOGGING</span>
+      </div>
+      <h3>NO HEAVY ELECTRON</h3>
+      <p>Engineered without Chromium bloat. Runs quietly in the background taking only ~45MB of RAM compared to 300MB+ for Electron apps.</p>
+    </div>
+
+  </section>
+
+  <!-- How It Works -->
+  <section class="protocol-section" id="how-it-works">
+    <div class="section-title">
+      <span class="section-tag">[ WORKFLOW ]</span>
+      <h2>3-STEP QUICK SETUP</h2>
+    </div>
+
+    <div class="steps-container">
+      <div class="step-card">
+        <span class="step-badge">STEP 01</span>
+        <h4>RUN AIRLOCK.EXE</h4>
+        <p>Download and run the single executable on your Windows PC. An optical QR matrix will appear.</p>
+      </div>
+      <div class="step-card">
+        <span class="step-badge">STEP 02</span>
+        <h4>SCAN WITH IPHONE</h4>
+        <p>Point your iPhone camera at your screen to pair instantly. Add it to your Home Screen for 1-tap access.</p>
+      </div>
+      <div class="step-card">
+        <span class="step-badge">STEP 03</span>
+        <h4>ARMED & PROTECTED</h4>
+        <p>Walk away from your PC to auto-lock, or tap the mechanical kill-switch trigger on your phone anytime.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-left">
+      <span class="footer-logo">AIRLOCK</span>
+      <p>Local-first, privacy-respecting Dynamic Lock for Windows and iPhone.</p>
+    </div>
+    <div class="footer-right">
+      <a href="/AirLock.exe" download="AirLock.exe">DOWNLOAD .EXE</a>
+    </div>
+  </footer>
+
+</body>
+</html>
